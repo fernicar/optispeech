@@ -6,9 +6,9 @@ from .tokenizers import BaseTokenizer
 
 class TextProcessor:
     def __init__(
-        self, tokenizer: str|Any, add_blank: str, add_bos_eos: str, normalize_text: bool, languages: list[str]
+        self, tokenizer_name: str|Any, add_blank: str, add_bos_eos: str, normalize_text: bool, languages: list[str]
     ):
-        self.tokenizer_ref = tokenizer
+        self.tokenizer_ref = tokenizer_name
         self.add_blank = add_blank
         self.add_bos_eos = add_bos_eos
         self.normalize_text = normalize_text

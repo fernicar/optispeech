@@ -81,17 +81,61 @@ class IPATokenizer(BaseTokenizer):
 
     def phonemize_text(self, text: str, language: str) -> str:
         try:
-            from piper_phonemize import phonemize_espeak
+            from piper import PiperVoice
         except ImportError:
             raise ImportError(
-                "piper-phonemize package is needed for the IPA tokenizer.\n"
-                "pip install piper-phonemize\n"
-                "or build it yourself from the following repository:\n"
-                "https://github.com/rhasspy/piper-phonemize"
+                "piper-tts package is needed for the IPA tokenizer.\n"
+                "pip install piper-tts"
             )
 
         # Preprocess
         text = self.preprocess_text(text, language)
         # Phonemize
-        phonemes = phonemize_espeak(text, language)
+        try:
+            import os
+            from pathlib import Path
+            from piper.download_voices import download_voice
+
+            import json
+            from urllib.request import urlopen
+
+            voices_url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/voices.json?download=true"
+            voices_file = Path.home() / ".cache/ospeech/voices.json"
+            if not voices_file.exists():
+                with urlopen(voices_url) as response:
+                    with open(voices_file, "w") as f:
+                        f.write(response.read().decode("utf-8"))
+
+            with open(voices_file, "r") as f:
+                voices_dict = json.load(f)
+
+            lang_to_model = {}
+            for voice, voice_data in voices_dict.items():
+                lang_code = voice_data["language"]["code"]
+                lang_to_model[lang_code] = voice
+
+            normalized_lang = language.replace("-", "_")
+            model_name = lang_to_model.get(normalized_lang)
+            if model_name is None:
+                # try matching without region
+                lang_code_no_region = normalized_lang.split("_")[0]
+                for lang_code in lang_to_model:
+                    if lang_code.startswith(lang_code_no_region):
+                        model_name = lang_to_model[lang_code]
+                        break
+            if model_name is None:
+                print(f"No piper model found for language: {language}")
+                return [[symbols.PAD]], text
+
+            model_dir = Path.home() / ".cache/ospeech/models"
+            model_dir.mkdir(parents=True, exist_ok=True)
+            model_path = model_dir / f"{model_name}.onnx"
+            if not model_path.exists():
+                print(f"Downloading piper model: {model_name}")
+                download_voice(model_name, model_dir)
+            voice = PiperVoice.load(str(model_path))
+            phonemes = voice.phonemize(text)
+        except Exception as e:
+            print(f"[ospeech] Failed to load voice model: {e}")
+            return [[symbols.PAD]], text
         return phonemes, text
